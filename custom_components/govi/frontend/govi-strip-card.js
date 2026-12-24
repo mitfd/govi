@@ -50,6 +50,7 @@ class GoviStripCard extends HTMLElement {
         button.white { color: #222; font-weight: 600; }
         input[type=color] { width: 40px; height: 40px; border: 0; padding: 0; background: none; cursor: pointer; }
         input[type=range] { flex: 1; accent-color: var(--primary-color); }
+        .label { width: 70px; }
         .value { width: 44px; text-align: right; }
       </style>
       <ha-card>
@@ -66,9 +67,14 @@ class GoviStripCard extends HTMLElement {
         <div class="row colors"></div>
         <div class="row whites"><span>Blanc</span></div>
         <div class="row">
-          <span>Luminosité</span>
-          <input type="range" min="1" max="100" value="100">
-          <span class="value">100 %</span>
+          <span class="label">Générale</span>
+          <input type="range" class="master" min="1" max="100" value="100">
+          <span class="value master-value">100 %</span>
+        </div>
+        <div class="row">
+          <span class="label">Zones</span>
+          <input type="range" class="zones" min="1" max="100" value="100">
+          <span class="value zones-value">100 %</span>
         </div>
         <div class="row">
           <button class="btn" data-power="on">Allumer</button>
@@ -127,9 +133,14 @@ class GoviStripCard extends HTMLElement {
       rgb_color: [1, 3, 5].map((i) => parseInt(picker.value.slice(i, i + 2), 16)),
     });
     colors.appendChild(picker);
-    const range = root.querySelector("input[type=range]");
-    range.oninput = () => { root.querySelector(".value").textContent = `${range.value} %`; };
+    const range = root.querySelector("input.zones");
+    range.oninput = () => { root.querySelector(".zones-value").textContent = `${range.value} %`; };
     range.onchange = () => this._call("turn_on", { brightness_pct: Number(range.value) });
+    const master = root.querySelector("input.master");
+    master.oninput = () => { root.querySelector(".master-value").textContent = `${master.value} %`; };
+    master.onchange = () => this._hass.callService("light", "turn_on", {
+      entity_id: this._config.entity, brightness_pct: Number(master.value),
+    });
     root.querySelectorAll("[data-power]").forEach((button) => {
       button.onclick = () => this._call(`turn_${button.dataset.power}`);
     });
@@ -156,6 +167,13 @@ class GoviStripCard extends HTMLElement {
       seg.classList.toggle("sel", this._selected.has(i + 1));
       seg.setAttribute("aria-pressed", this._selected.has(i + 1));
     });
+    // Valeur connue de HA seulement : la bande ne renvoie rien à Govi.
+    const level = this._hass.states[this._config.entity]?.attributes.brightness;
+    const master = this.shadowRoot.querySelector("input.master");
+    if (level && this.shadowRoot.activeElement !== master) {
+      master.value = Math.max(1, Math.round(level / 2.55));
+      this.shadowRoot.querySelector(".master-value").textContent = `${master.value} %`;
+    }
     this.shadowRoot.querySelector(".hint").textContent = this._selected.size
       ? `Zones choisies : ${[...this._selected].sort((a, b) => a - b).join(", ")}`
       : "Touche des zones pour les choisir. Sans choix, tout est commandé.";
