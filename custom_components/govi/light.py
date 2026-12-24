@@ -34,9 +34,10 @@ async def async_setup_entry(
 ) -> None:
     config = {**entry.data, **entry.options}
     host, count = config[CONF_HOST], config[CONF_SEGMENTS]
+    sender = Sender(hass, host)
     async_add_entities(
-        [GoviStrip(entry, host)]
-        + [GoviZone(entry, host, number) for number in range(1, count + 1)]
+        [GoviStrip(entry, sender)]
+        + [GoviZone(entry, sender, number) for number in range(1, count + 1)]
     )
     entity_platform.async_get_current_platform().async_register_entity_service(
         "paint",
@@ -56,9 +57,42 @@ async def async_setup_entry(
     )
 
 
-# The strip drops datagrams that arrive too close together.
-SEND_LOCK = asyncio.Lock()
-SEND_GAP = 0.05
+# The strip never acknowledges and drops frames that arrive too close
+# together: send one frame per datagram, spaced out, and send all twice.
+SEND_GAP = 0.1
+SEND_PASSES = 2
+BATCH_DELAY = 0.1
+
+
+class Sender:
+    """Serialise traffic to one strip and group simultaneous zone changes."""
+
+    def __init__(self, hass: HomeAssistant, host: str) -> None:
+        self._hass = hass
+        self._host = host
+        self._lock = asyncio.Lock()
+        self._pending: dict = {}
+        self._flush: asyncio.Task | None = None
+
+    async def send(self, frames) -> None:
+        async with self._lock:
+            for _ in range(SEND_PASSES):
+                for item in frames:
+                    await self._hass.async_add_executor_job(
+                        protocol.send, self._host, [item]
+                    )
+                    await asyncio.sleep(SEND_GAP)
+
+    async def set_zone(self, zone: int, rgb, percent: int | None) -> None:
+        self._pending[zone] = (rgb, percent)
+        if self._flush is None:
+            self._flush = self._hass.async_create_task(self._flush_pending())
+        await asyncio.shield(self._flush)
+
+    async def _flush_pending(self) -> None:
+        await asyncio.sleep(BATCH_DELAY)
+        changes, self._pending, self._flush = self._pending, {}, None
+        await self.send(protocol.zone_frames(changes))
 
 
 class GoviLight(LightEntity, RestoreEntity):
@@ -68,8 +102,8 @@ class GoviLight(LightEntity, RestoreEntity):
     _attr_color_mode = ColorMode.RGB
     _attr_supported_color_modes = {ColorMode.RGB}
 
-    def __init__(self, entry: ConfigEntry, host: str) -> None:
-        self._host = host
+    def __init__(self, entry: ConfigEntry, sender: Sender) -> None:
+        self._sender = sender
         self._attr_is_on = False
         self._attr_brightness = 255
         self._attr_rgb_color = (255, 255, 255)
@@ -90,9 +124,7 @@ class GoviLight(LightEntity, RestoreEntity):
             self._attr_rgb_color = tuple(value)
 
     async def _send(self, *frames: bytes) -> None:
-        async with SEND_LOCK:
-            await self.hass.async_add_executor_job(protocol.send, self._host, frames)
-            await asyncio.sleep(SEND_GAP)
+        await self._sender.send(frames)
 
     def _remember(self, kwargs: dict[str, Any]) -> None:
         self._attr_brightness = kwargs.get(ATTR_BRIGHTNESS, self._attr_brightness)
@@ -118,8 +150,8 @@ class GoviLight(LightEntity, RestoreEntity):
 class GoviStrip(GoviLight):
     _attr_name = None
 
-    def __init__(self, entry: ConfigEntry, host: str) -> None:
-        super().__init__(entry, host)
+    def __init__(self, entry: ConfigEntry, sender: Sender) -> None:
+        super().__init__(entry, sender)
         self._count = {**entry.data, **entry.options}[CONF_SEGMENTS]
         self._attr_unique_id = f"{entry.entry_id}_strip"
 
@@ -142,23 +174,18 @@ class GoviStrip(GoviLight):
 class GoviZone(GoviLight):
     _attr_icon = "mdi:led-strip-variant"
 
-    def __init__(self, entry: ConfigEntry, host: str, number: int) -> None:
-        super().__init__(entry, host)
+    def __init__(self, entry: ConfigEntry, sender: Sender, number: int) -> None:
+        super().__init__(entry, sender)
         self._number = number
         self._attr_name = f"Zone {number:02d}"
         self._attr_unique_id = f"{entry.entry_id}_zone_{number}"
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         self._remember(kwargs)
-        zone = [self._number]
-        await self._send(
-            protocol.power(True),
-            protocol.segment_color(zone, self._attr_rgb_color),
-            protocol.segment_brightness(zone, self._percent),
-        )
+        await self._sender.set_zone(self._number, self._attr_rgb_color, self._percent)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        # Brightness 0 leaves the zone dimly lit; black really turns it off.
-        await self._send(protocol.segment_color([self._number], (0, 0, 0)))
         self._attr_is_on = False
         self.async_write_ha_state()
+        # Brightness 0 leaves the zone dimly lit; black really turns it off.
+        await self._sender.set_zone(self._number, (0, 0, 0), None)

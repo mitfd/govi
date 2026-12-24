@@ -53,6 +53,25 @@ def segment_brightness(segments: Iterable[int], percent: int) -> bytes:
     return frame(0x33, 0x05, 0x15, 0x02, percent, *segment_mask(segments))
 
 
+def zone_frames(changes: dict) -> list[bytes]:
+    """Turn ``{zone: (rgb, percent)}`` into as few frames as possible.
+
+    ``percent`` is None for a zone being switched off.
+    """
+    colours: dict = {}
+    levels: dict = {}
+    for zone, (rgb, percent) in sorted(changes.items()):
+        if percent is None:
+            colours.setdefault((0, 0, 0), []).append(zone)
+        else:
+            colours.setdefault(tuple(rgb), []).append(zone)
+            levels.setdefault(percent, []).append(zone)
+    frames = [power(True)] if levels else []
+    frames += [segment_color(zones, rgb) for rgb, zones in colours.items()]
+    frames += [segment_brightness(zones, level) for level, zones in levels.items()]
+    return frames
+
+
 def message(frames: Iterable[bytes]) -> bytes:
     """Wrap frames in the LAN ``ptReal`` JSON message."""
     commands = [base64.b64encode(item).decode() for item in frames]

@@ -33,6 +33,16 @@ class ProtocolTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             protocol.segment_mask([0])
 
+    def test_zones_are_grouped(self):
+        changes = {zone: ((255, 0, 0), 100) for zone in range(1, 11)}
+        self.assertEqual(protocol.zone_frames(changes), [
+            protocol.power(True),
+            protocol.segment_color(range(1, 11), (255, 0, 0)),
+            protocol.segment_brightness(range(1, 11), 100),
+        ])
+        off = protocol.zone_frames({3: ((0, 0, 0), None)})
+        self.assertEqual(off, [protocol.segment_color([3], (0, 0, 0))])
+
     def test_udp_message(self):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as server:
             server.bind(("127.0.0.1", 0))
