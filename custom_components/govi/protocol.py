@@ -73,7 +73,7 @@ def segment_white(segments: Iterable[int], kelvin: int) -> bytes:
 
 
 # Below this saturation a colour is rendered by the white LEDs.
-PALE_SATURATION = 0.35
+PALE_SATURATION = 0.4
 
 
 def white_for_rgb(rgb: tuple[int, int, int]) -> int | None:

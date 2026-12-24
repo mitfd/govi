@@ -51,7 +51,7 @@ class ProtocolTest(unittest.TestCase):
 
     def test_pale_colours_use_white_leds(self):
         self.assertEqual(protocol.white_for_rgb((255, 255, 255)), 6500)
-        self.assertEqual(protocol.white_for_rgb((255, 213, 170)), 4000)
+        self.assertEqual(protocol.white_for_rgb((255, 213, 161)), 4000)
         for rgb in ((255, 0, 0), (255, 97, 1), (0, 0, 0)):
             self.assertIsNone(protocol.white_for_rgb(rgb))
         self.assertEqual(protocol.segment_light([1], (0, 0, 0)),
