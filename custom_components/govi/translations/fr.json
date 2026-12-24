@@ -1,0 +1,47 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "Active « Contrôle LAN » dans l'app Govee Home avant de continuer.",
+        "data": {
+          "host": "Adresse IP de la bande",
+          "name": "Nom",
+          "segments": "Nombre de zones"
+        }
+      }
+    },
+    "error": {
+      "invalid_host": "Adresse introuvable"
+    },
+    "abort": {
+      "already_configured": "Déjà configurée"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "host": "Adresse IP de la bande",
+          "segments": "Nombre de zones"
+        }
+      }
+    }
+  },
+  "services": {
+    "paint": {
+      "name": "Peindre des zones",
+      "description": "Change la couleur et/ou la luminosité de plusieurs zones.",
+      "fields": {
+        "segments": {
+          "name": "Zones"
+        },
+        "rgb_color": {
+          "name": "Couleur"
+        },
+        "brightness_pct": {
+          "name": "Luminosité"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "Turn on LAN Control in the Govee Home app first.",
+        "data": {
+          "host": "Strip IP address",
+          "name": "Name",
+          "segments": "Number of zones"
+        }
+      }
+    },
+    "error": {
+      "invalid_host": "Host not found"
+    },
+    "abort": {
+      "already_configured": "Already configured"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "host": "Strip IP address",
+          "segments": "Number of zones"
+        }
+      }
+    }
+  },
+  "services": {
+    "paint": {
+      "name": "Paint zones",
+      "description": "Set colour and/or brightness of several zones.",
+      "fields": {
+        "segments": {
+          "name": "Zones"
+        },
+        "rgb_color": {
+          "name": "Colour"
+        },
+        "brightness_pct": {
+          "name": "Brightness"
+        }
+      }
+    }
+  }
+}

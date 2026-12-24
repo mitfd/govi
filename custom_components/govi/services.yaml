@@ -1,0 +1,20 @@
+paint:
+  target:
+    entity:
+      integration: govi
+      domain: light
+  fields:
+    segments:
+      required: true
+      example: "[1, 2, 3]"
+      selector:
+        object:
+    rgb_color:
+      selector:
+        color_rgb:
+    brightness_pct:
+      selector:
+        number:
+          min: 0
+          max: 100
+          unit_of_measurement: "%"
