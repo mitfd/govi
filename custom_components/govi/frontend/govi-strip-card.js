@@ -6,7 +6,7 @@ const COLORS = [
 
 // LED blanches : température et aperçu
 const WHITES = [
-  ["Chaud", 2700, "#ffae54"], ["Doux", 3300, "#ffc57d"], ["Neutre", 4000, "#ffd5a1"],
+  ["Bougie", 2000, "#ff8d0b"], ["Chaud", 2700, "#ffae54"], ["Doux", 3300, "#ffc57d"], ["Neutre", 4000, "#ffd5a1"],
   ["Jour", 5000, "#ffe4cc"], ["Froid", 6500, "#fff9fb"],
 ];
 
@@ -21,9 +21,9 @@ const SCENES = [
   { name: "Océan", icon: "🌊", level: 80, pattern: [[0, 40, 255], [0, 120, 255], [0, 220, 255], [0, 255, 180], [0, 120, 255]] },
   { name: "Aurore", icon: "🌌", level: 70, pattern: [[0, 255, 90], [0, 255, 180], [0, 160, 255], [90, 0, 255], [0, 255, 130]] },
   { name: "Lecture", icon: "📖", level: 100, pattern: [4000] },
-  { name: "Cosy", icon: "🕯️", level: 45, pattern: [2700] },
+  { name: "Cosy", icon: "🕯️", level: 45, pattern: [2000] },
   { name: "Cinéma", icon: "🎬", level: 20, pattern: [[0, 0, 255], null, null, null, null] },
-  { name: "Nuit", icon: "🌙", level: 5, pattern: [2700, null] },
+  { name: "Nuit", icon: "🌙", level: 5, pattern: [2000, null] },
 ];
 
 class GoviStripCard extends HTMLElement {

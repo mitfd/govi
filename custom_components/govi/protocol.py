@@ -48,10 +48,10 @@ def segment_color(segments: Iterable[int], rgb: tuple[int, int, int]) -> bytes:
     return frame(0x33, 0x05, 0x15, 0x01, *rgb, 0, 0, 0, 0, 0, *segment_mask(segments))
 
 
-MIN_KELVIN = 2700
+MIN_KELVIN = 2000
 MAX_KELVIN = 6500
 # RGB rendering the strip stores next to a white temperature
-_WHITES = ((2700, (255, 174, 84)), (3600, (255, 203, 141)), (4000, (255, 213, 161)),
+_WHITES = ((2000, (255, 141, 11)), (2700, (255, 174, 84)), (3600, (255, 203, 141)), (4000, (255, 213, 161)),
            (5600, (255, 239, 225)), (6500, (255, 249, 251)))
 
 

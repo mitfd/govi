@@ -57,6 +57,9 @@ class ProtocolTest(unittest.TestCase):
         self.assertEqual(protocol.segment_light([1], (0, 0, 0)),
                          protocol.segment_color([1], (0, 0, 0)))
 
+    def test_warmest_white(self):
+        self.assertEqual(protocol.segment_white([1], 1500)[7:12].hex(), "07d0ff8d0b")
+
     def test_udp_message(self):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as server:
             server.bind(("127.0.0.1", 0))
