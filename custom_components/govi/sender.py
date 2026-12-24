@@ -17,7 +17,9 @@ except ImportError:  # tests import this module directly
 FRAMES_PER_DATAGRAM = 8
 DATAGRAM_GAP = 0.1
 BATCH_DELAY = 0.02
-REPLAY_DELAY = 0.3
+# The strip ignores commands for stretches of about ten seconds: keep replaying
+# the last ones until such a stretch is over.
+REPLAY_WAITS = (0.3, 2.0, 4.0, 8.0)
 REPLAY_LIMIT = 40
 
 
@@ -54,8 +56,9 @@ class Sender:
         self._replay = asyncio.create_task(self._replay_later())
 
     async def _replay_later(self) -> None:
-        await asyncio.sleep(REPLAY_DELAY)
-        await self._write(self._unconfirmed)
+        for wait in REPLAY_WAITS:
+            await asyncio.sleep(wait)
+            await self._write(self._unconfirmed)
         self._unconfirmed = []
 
     async def set_zone(
