@@ -13,7 +13,9 @@ try:
 except ImportError:  # tests import this module directly
     import protocol
 
-SEND_GAP = 0.03
+# The strip loses datagrams sent close together: group the frames instead.
+FRAMES_PER_DATAGRAM = 8
+DATAGRAM_GAP = 0.1
 BATCH_DELAY = 0.02
 REPLAY_DELAY = 0.3
 REPLAY_LIMIT = 40
@@ -33,9 +35,11 @@ class Sender:
     async def _write(self, frames) -> None:
         loop = asyncio.get_running_loop()
         async with self._lock:
-            for item in frames:
-                await loop.run_in_executor(None, protocol.send, self._host, [item])
-                await asyncio.sleep(SEND_GAP)
+            for start in range(0, len(frames), FRAMES_PER_DATAGRAM):
+                if start:
+                    await asyncio.sleep(DATAGRAM_GAP)
+                chunk = frames[start : start + FRAMES_PER_DATAGRAM]
+                await loop.run_in_executor(None, protocol.send, self._host, chunk)
 
     async def send(self, frames) -> None:
         """Send now and schedule the safety replay."""
