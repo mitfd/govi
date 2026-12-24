@@ -3,10 +3,11 @@
   "name": "Govi (zones Govee H612A)",
   "codeowners": ["@mitfd"],
   "config_flow": true,
+  "dependencies": ["frontend", "http"],
   "documentation": "https://github.com/mitfd/govi",
   "integration_type": "device",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/mitfd/govi/issues",
   "requirements": [],
-  "version": "0.1.0"
+  "version": "0.2.0"
 }

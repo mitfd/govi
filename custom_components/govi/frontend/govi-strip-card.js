@@ -1,0 +1,150 @@
+const COLORS = [
+  ["Rouge", [255, 0, 0]], ["Orange", [255, 97, 1]], ["Jaune", [255, 200, 0]],
+  ["Vert", [0, 255, 0]], ["Cyan", [0, 220, 255]], ["Bleu", [0, 0, 255]],
+  ["Violet", [140, 0, 255]], ["Rose", [255, 0, 140]], ["Blanc chaud", [255, 170, 90]],
+  ["Blanc", [255, 255, 255]],
+];
+
+class GoviStripCard extends HTMLElement {
+  setConfig(config) {
+    if (!config.entity) throw new Error("entity manquant (la lumière de la bande)");
+    this._config = { zones: 10, title: "Ruban LED", ...config };
+    this._selected = new Set();
+    this.attachShadow({ mode: "open" });
+    this._build();
+  }
+
+  getCardSize() { return 5; }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._update();
+  }
+
+  _id(n) { return `${this._config.entity}_zone_${String(n).padStart(2, "0")}`; }
+
+  _all() { return Array.from({ length: this._config.zones }, (_, i) => i + 1); }
+
+  _build() {
+    this.shadowRoot.innerHTML = `
+      <style>
+        ha-card { padding: 16px; }
+        h2 { margin: 0 0 4px; font-size: 18px; font-weight: 500; }
+        .hint { color: var(--secondary-text-color); font-size: 13px; margin-bottom: 12px; }
+        .strip { display: flex; gap: 3px; padding: 6px; border-radius: 14px; background: #0b0b0d; }
+        .seg { flex: 1; min-width: 0; height: 72px; padding: 0 0 6px; border: 2px solid transparent;
+          border-radius: 8px; cursor: pointer; display: flex; align-items: flex-end;
+          justify-content: center; font: 600 12px sans-serif; color: #fff;
+          text-shadow: 0 1px 3px #000; transition: background .2s, box-shadow .2s, transform .1s; }
+        .seg.sel { border-color: #fff; transform: translateY(-4px); }
+        .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; align-items: center; }
+        button.btn { flex: 1; min-height: 40px; border: 0; border-radius: 10px; cursor: pointer;
+          font: inherit; background: var(--secondary-background-color); color: var(--primary-text-color); }
+        .sw { width: 36px; height: 36px; border-radius: 50%; cursor: pointer;
+          border: 2px solid var(--divider-color); }
+        input[type=color] { width: 40px; height: 40px; border: 0; padding: 0; background: none; cursor: pointer; }
+        input[type=range] { flex: 1; accent-color: var(--primary-color); }
+        .value { width: 44px; text-align: right; }
+      </style>
+      <ha-card>
+        <h2></h2>
+        <div class="hint"></div>
+        <div class="strip"></div>
+        <div class="row">
+          <button class="btn" data-pick="all">Tout</button>
+          <button class="btn" data-pick="odd">1 sur 2</button>
+          <button class="btn" data-pick="left">1re moitié</button>
+          <button class="btn" data-pick="right">2e moitié</button>
+          <button class="btn" data-pick="none">Aucun</button>
+        </div>
+        <div class="row colors"></div>
+        <div class="row">
+          <span>Luminosité</span>
+          <input type="range" min="1" max="100" value="100">
+          <span class="value">100 %</span>
+        </div>
+        <div class="row">
+          <button class="btn" data-power="on">Allumer</button>
+          <button class="btn" data-power="off">Éteindre</button>
+        </div>
+      </ha-card>`;
+    const root = this.shadowRoot;
+    root.querySelector("h2").textContent = this._config.title;
+    const strip = root.querySelector(".strip");
+    this._segments = this._all().map((n) => {
+      const seg = document.createElement("button");
+      seg.className = "seg";
+      seg.textContent = n;
+      seg.title = `Zone ${n}`;
+      seg.onclick = () => {
+        this._selected.has(n) ? this._selected.delete(n) : this._selected.add(n);
+        this._update();
+      };
+      strip.appendChild(seg);
+      return seg;
+    });
+    root.querySelectorAll("[data-pick]").forEach((button) => {
+      button.onclick = () => {
+        const half = Math.ceil(this._config.zones / 2);
+        const keep = {
+          all: () => true, none: () => false, odd: (n) => n % 2 === 1,
+          left: (n) => n <= half, right: (n) => n > half,
+        }[button.dataset.pick];
+        this._selected = new Set(this._all().filter(keep));
+        this._update();
+      };
+    });
+    const colors = root.querySelector(".colors");
+    COLORS.forEach(([name, rgb]) => {
+      const swatch = document.createElement("button");
+      swatch.className = "sw";
+      swatch.title = name;
+      swatch.style.background = `rgb(${rgb})`;
+      swatch.onclick = () => this._call("turn_on", { rgb_color: rgb });
+      colors.appendChild(swatch);
+    });
+    const picker = document.createElement("input");
+    picker.type = "color";
+    picker.title = "Autre couleur";
+    picker.onchange = () => this._call("turn_on", {
+      rgb_color: [1, 3, 5].map((i) => parseInt(picker.value.slice(i, i + 2), 16)),
+    });
+    colors.appendChild(picker);
+    const range = root.querySelector("input[type=range]");
+    range.oninput = () => { root.querySelector(".value").textContent = `${range.value} %`; };
+    range.onchange = () => this._call("turn_on", { brightness_pct: Number(range.value) });
+    root.querySelectorAll("[data-power]").forEach((button) => {
+      button.onclick = () => this._call(`turn_${button.dataset.power}`);
+    });
+  }
+
+  // Sans sélection, la commande s'applique à toute la bande.
+  _targets() { return this._selected.size ? [...this._selected] : this._all(); }
+
+  _call(service, data = {}) {
+    this._hass.callService("light", service, {
+      entity_id: this._targets().map((n) => this._id(n)), ...data,
+    });
+  }
+
+  _update() {
+    if (!this._hass) return;
+    this._segments.forEach((seg, i) => {
+      const state = this._hass.states[this._id(i + 1)];
+      const on = state?.state === "on";
+      const rgb = state?.attributes.rgb_color ?? [255, 255, 255];
+      const level = (state?.attributes.brightness ?? 255) / 255;
+      seg.style.background = on ? `rgb(${rgb.map((c) => Math.round(c * (0.3 + 0.7 * level)))})` : "#222";
+      seg.style.boxShadow = on ? `0 0 14px rgba(${rgb},${0.7 * level})` : "none";
+      seg.classList.toggle("sel", this._selected.has(i + 1));
+      seg.setAttribute("aria-pressed", this._selected.has(i + 1));
+    });
+    this.shadowRoot.querySelector(".hint").textContent = this._selected.size
+      ? `Zones choisies : ${[...this._selected].sort((a, b) => a - b).join(", ")}`
+      : "Touche des zones pour les choisir. Sans choix, tout est commandé.";
+  }
+}
+
+customElements.define("govi-strip-card", GoviStripCard);
+window.customCards = window.customCards || [];
+window.customCards.push({ type: "govi-strip-card", name: "Govi - bande LED", description: "Commande visuelle zone par zone" });

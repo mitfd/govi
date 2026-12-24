@@ -15,6 +15,16 @@ Dans l'app **Govee Home** : bande → réglages → activer **Contrôle LAN**. D
 2. Télécharger **Govi**, puis redémarrer Home Assistant.
 3. Paramètres → Appareils et services → Ajouter une intégration → **Govi** : saisir l'IP et le nombre de zones.
 
+## Carte visuelle
+
+Chargée automatiquement avec l'intégration :
+
+```yaml
+type: custom:govi-strip-card
+entity: light.bande_h612a
+zones: 10
+```
+
 ## Exemple
 
 ```yaml

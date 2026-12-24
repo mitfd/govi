@@ -6,6 +6,7 @@ and restored after a restart.
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 import voluptuous as vol
@@ -55,6 +56,11 @@ async def async_setup_entry(
     )
 
 
+# The strip drops datagrams that arrive too close together.
+SEND_LOCK = asyncio.Lock()
+SEND_GAP = 0.05
+
+
 class GoviLight(LightEntity, RestoreEntity):
     _attr_has_entity_name = True
     _attr_should_poll = False
@@ -84,7 +90,9 @@ class GoviLight(LightEntity, RestoreEntity):
             self._attr_rgb_color = tuple(value)
 
     async def _send(self, *frames: bytes) -> None:
-        await self.hass.async_add_executor_job(protocol.send, self._host, frames)
+        async with SEND_LOCK:
+            await self.hass.async_add_executor_job(protocol.send, self._host, frames)
+            await asyncio.sleep(SEND_GAP)
 
     def _remember(self, kwargs: dict[str, Any]) -> None:
         self._attr_brightness = kwargs.get(ATTR_BRIGHTNESS, self._attr_brightness)
@@ -150,6 +158,7 @@ class GoviZone(GoviLight):
         )
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        await self._send(protocol.segment_brightness([self._number], 0))
+        # Brightness 0 leaves the zone dimly lit; black really turns it off.
+        await self._send(protocol.segment_color([self._number], (0, 0, 0)))
         self._attr_is_on = False
         self.async_write_ha_state()
