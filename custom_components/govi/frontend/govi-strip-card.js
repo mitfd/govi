@@ -10,6 +10,22 @@ const WHITES = [
   ["Jour", 5000, "#ffe4cc"], ["Froid", 6500, "#fff9fb"],
 ];
 
+// Chaque scène est un motif répété le long de la bande.
+// [r,g,b] = couleur, nombre = blanc en kelvins, null = zone éteinte.
+const SCENES = [
+  { name: "Noël", icon: "🎄", level: 100, pattern: [[255, 0, 0], [0, 255, 0]] },
+  { name: "Arc-en-ciel", icon: "🌈", level: 100, pattern: [[255, 0, 0], [255, 90, 0], [255, 200, 0],
+    [140, 255, 0], [0, 255, 0], [0, 255, 160], [0, 180, 255], [0, 0, 255], [140, 0, 255], [255, 0, 160]] },
+  { name: "Coucher de soleil", icon: "🌇", level: 80, pattern: [[255, 30, 0], [255, 60, 0], [255, 100, 0],
+    [255, 140, 0], [255, 80, 20], [255, 40, 60], [220, 20, 100], [160, 0, 140], [100, 0, 160], [60, 0, 160]] },
+  { name: "Océan", icon: "🌊", level: 80, pattern: [[0, 40, 255], [0, 120, 255], [0, 220, 255], [0, 255, 180], [0, 120, 255]] },
+  { name: "Aurore", icon: "🌌", level: 70, pattern: [[0, 255, 90], [0, 255, 180], [0, 160, 255], [90, 0, 255], [0, 255, 130]] },
+  { name: "Lecture", icon: "📖", level: 100, pattern: [4000] },
+  { name: "Cosy", icon: "🕯️", level: 45, pattern: [2700] },
+  { name: "Cinéma", icon: "🎬", level: 20, pattern: [[0, 0, 255], null, null, null, null] },
+  { name: "Nuit", icon: "🌙", level: 5, pattern: [2700, null] },
+];
+
 class GoviStripCard extends HTMLElement {
   setConfig(config) {
     if (!config.entity) throw new Error("entity manquant (la lumière de la bande)");
@@ -42,6 +58,11 @@ class GoviStripCard extends HTMLElement {
           justify-content: center; font: 600 12px sans-serif; color: #fff;
           text-shadow: 0 1px 3px #000; transition: background .2s, box-shadow .2s, transform .1s; }
         .seg.sel { border-color: #fff; transform: translateY(-4px); }
+        .scenes { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+          gap: 8px; margin-top: 14px; }
+        .scene { border: 0; border-radius: 12px; min-height: 64px; cursor: pointer; color: #fff;
+          font: 600 13px sans-serif; text-shadow: 0 1px 4px #000; }
+        .scene span { display: block; font-size: 22px; margin-bottom: 2px; }
         .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; align-items: center; }
         button.btn { flex: 1; min-height: 40px; border: 0; border-radius: 10px; cursor: pointer;
           font: inherit; background: var(--secondary-background-color); color: var(--primary-text-color); }
@@ -57,6 +78,7 @@ class GoviStripCard extends HTMLElement {
         <h2></h2>
         <div class="hint"></div>
         <div class="strip"></div>
+        <div class="scenes"></div>
         <div class="row">
           <button class="btn" data-pick="all">Tout</button>
           <button class="btn" data-pick="odd">1 sur 2</button>
@@ -95,6 +117,20 @@ class GoviStripCard extends HTMLElement {
       };
       strip.appendChild(seg);
       return seg;
+    });
+    const scenes = root.querySelector(".scenes");
+    SCENES.forEach((scene) => {
+      const button = document.createElement("button");
+      button.className = "scene";
+      const stops = scene.pattern.map((v) =>
+        v === null ? "#111" : typeof v === "number" ? WHITES.find((w) => w[1] === v)[2] : `rgb(${v})`);
+      button.style.background = `linear-gradient(rgba(0,0,0,.25), rgba(0,0,0,.25)), linear-gradient(90deg, ${
+        stops.length > 1 ? stops : [stops[0], stops[0]]})`;
+      const icon = document.createElement("span");
+      icon.textContent = scene.icon;
+      button.append(icon, scene.name);
+      button.onclick = () => this._scene(scene);
+      scenes.appendChild(button);
     });
     root.querySelectorAll("[data-pick]").forEach((button) => {
       button.onclick = () => {
@@ -152,6 +188,25 @@ class GoviStripCard extends HTMLElement {
   _call(service, data = {}) {
     this._hass.callService("light", service, {
       entity_id: this._targets().map((n) => this._id(n)), ...data,
+    });
+  }
+
+  // Une scène s'applique toujours à toute la bande.
+  _scene(scene) {
+    const groups = new Map();
+    this._all().forEach((n) => {
+      const value = scene.pattern[(n - 1) % scene.pattern.length];
+      const key = JSON.stringify(value);
+      if (!groups.has(key)) groups.set(key, { value, ids: [] });
+      groups.get(key).ids.push(this._id(n));
+    });
+    groups.forEach(({ value, ids }) => {
+      if (value === null) {
+        this._hass.callService("light", "turn_off", { entity_id: ids });
+        return;
+      }
+      const colour = typeof value === "number" ? { color_temp_kelvin: value } : { rgb_color: value };
+      this._hass.callService("light", "turn_on", { entity_id: ids, brightness_pct: scene.level, ...colour });
     });
   }
 
