@@ -39,6 +39,8 @@ data:
 
 ## Limites
 
+- Une zone allume ses LED de couleur **ou** sa LED blanche, pas les deux : les blancs et tons pâles passent automatiquement sur la LED blanche.
+
 - La bande n'accuse pas réception : l'état affiché est supposé.
 - Le nombre de zones est de 10 par défaut (mesuré sur une H612A de 5 m), modifiable dans les options.
 

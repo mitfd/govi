@@ -72,6 +72,31 @@ def segment_white(segments: Iterable[int], kelvin: int) -> bytes:
     )
 
 
+# Below this saturation a colour is rendered by the white LEDs.
+PALE_SATURATION = 0.35
+
+
+def white_for_rgb(rgb: tuple[int, int, int]) -> int | None:
+    """Return the kelvin to use for a white or pale colour, else None.
+
+    A zone lights either its colour LEDs or its white LED, never both.
+    """
+    top = max(rgb)
+    if not top or (top - min(rgb)) / top > PALE_SATURATION:
+        return None
+    scaled = [channel * 255 / top for channel in rgb]
+    return min(
+        range(MIN_KELVIN, MAX_KELVIN + 1, 100),
+        key=lambda k: sum((a - b) ** 2 for a, b in zip(scaled, white_preview(k))),
+    )
+
+
+def segment_light(segments: Iterable[int], rgb: tuple[int, int, int]) -> bytes:
+    """Paint a colour, switching to the white LEDs when it is pale."""
+    kelvin = white_for_rgb(rgb)
+    return segment_white(segments, kelvin) if kelvin else segment_color(segments, rgb)
+
+
 def segment_brightness(segments: Iterable[int], percent: int) -> bytes:
     percent = max(0, min(100, percent))
     return frame(0x33, 0x05, 0x15, 0x02, percent, *segment_mask(segments))
@@ -93,7 +118,7 @@ def zone_frames(changes: dict) -> list[bytes]:
             levels.setdefault(percent, []).append(zone)
     frames = [power(True)] if levels else []
     frames += [
-        segment_white(zones, kelvin) if kelvin else segment_color(zones, rgb)
+        segment_white(zones, kelvin) if kelvin else segment_light(zones, rgb)
         for (rgb, kelvin), zones in colours.items()
     ]
     frames += [segment_brightness(zones, level) for level, zones in levels.items()]

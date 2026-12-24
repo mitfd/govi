@@ -156,7 +156,7 @@ class GoviLight(LightEntity, RestoreEntity):
         segments = kwargs["segments"]
         frames = [protocol.power(True)]
         if (rgb := kwargs.get(ATTR_RGB_COLOR)) is not None:
-            frames.append(protocol.segment_color(segments, rgb))
+            frames.append(protocol.segment_light(segments, rgb))
         if (percent := kwargs.get("brightness_pct")) is not None:
             frames.append(protocol.segment_brightness(segments, percent))
         await self._send(*frames)
@@ -175,7 +175,7 @@ class GoviStrip(GoviLight):
         self._remember(kwargs)
         if ATTR_RGB_COLOR in kwargs:
             everything = range(1, self._count + 1)
-            frames.append(protocol.segment_color(everything, kwargs[ATTR_RGB_COLOR]))
+            frames.append(protocol.segment_light(everything, kwargs[ATTR_RGB_COLOR]))
         if ATTR_COLOR_TEMP_KELVIN in kwargs:
             everything = range(1, self._count + 1)
             frames.append(

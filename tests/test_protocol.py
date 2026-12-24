@@ -49,6 +49,14 @@ class ProtocolTest(unittest.TestCase):
         self.assertEqual(white[12:19].hex(), "01000000000000")
         self.assertEqual(protocol.zone_frames({1: ((0, 0, 0), 50, 2700)})[1], white)
 
+    def test_pale_colours_use_white_leds(self):
+        self.assertEqual(protocol.white_for_rgb((255, 255, 255)), 6500)
+        self.assertEqual(protocol.white_for_rgb((255, 213, 170)), 4000)
+        for rgb in ((255, 0, 0), (255, 97, 1), (0, 0, 0)):
+            self.assertIsNone(protocol.white_for_rgb(rgb))
+        self.assertEqual(protocol.segment_light([1], (0, 0, 0)),
+                         protocol.segment_color([1], (0, 0, 0)))
+
     def test_udp_message(self):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as server:
             server.bind(("127.0.0.1", 0))
