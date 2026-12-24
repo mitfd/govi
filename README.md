@@ -30,6 +30,6 @@ data:
 ## Limites
 
 - La bande n'accuse pas réception : l'état affiché est supposé.
-- Le nombre de zones (20 par défaut) est à vérifier sur ta bande, et modifiable dans les options.
+- Le nombre de zones est de 10 par défaut (mesuré sur une H612A de 5 m), modifiable dans les options.
 
 Format des trames établi d'après [teh-hippo/ha-govee-led-ble](https://github.com/teh-hippo/ha-govee-led-ble) (MIT).
