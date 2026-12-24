@@ -1,8 +1,13 @@
 const COLORS = [
   ["Rouge", [255, 0, 0]], ["Orange", [255, 97, 1]], ["Jaune", [255, 200, 0]],
   ["Vert", [0, 255, 0]], ["Cyan", [0, 220, 255]], ["Bleu", [0, 0, 255]],
-  ["Violet", [140, 0, 255]], ["Rose", [255, 0, 140]], ["Blanc chaud", [255, 170, 90]],
-  ["Blanc", [255, 255, 255]],
+  ["Violet", [140, 0, 255]], ["Rose", [255, 0, 140]],
+];
+
+// LED blanches : température et aperçu
+const WHITES = [
+  ["Chaud", 2700, "#ffae54"], ["Doux", 3300, "#ffc57d"], ["Neutre", 4000, "#ffd5a1"],
+  ["Jour", 5000, "#ffe4cc"], ["Froid", 6500, "#fff9fb"],
 ];
 
 class GoviStripCard extends HTMLElement {
@@ -42,6 +47,7 @@ class GoviStripCard extends HTMLElement {
           font: inherit; background: var(--secondary-background-color); color: var(--primary-text-color); }
         .sw { width: 36px; height: 36px; border-radius: 50%; cursor: pointer;
           border: 2px solid var(--divider-color); }
+        button.white { color: #222; font-weight: 600; }
         input[type=color] { width: 40px; height: 40px; border: 0; padding: 0; background: none; cursor: pointer; }
         input[type=range] { flex: 1; accent-color: var(--primary-color); }
         .value { width: 44px; text-align: right; }
@@ -58,6 +64,7 @@ class GoviStripCard extends HTMLElement {
           <button class="btn" data-pick="none">Aucun</button>
         </div>
         <div class="row colors"></div>
+        <div class="row whites"><span>Blanc</span></div>
         <div class="row">
           <span>Luminosité</span>
           <input type="range" min="1" max="100" value="100">
@@ -102,6 +109,16 @@ class GoviStripCard extends HTMLElement {
       swatch.style.background = `rgb(${rgb})`;
       swatch.onclick = () => this._call("turn_on", { rgb_color: rgb });
       colors.appendChild(swatch);
+    });
+    const whites = root.querySelector(".whites");
+    WHITES.forEach(([name, kelvin, preview]) => {
+      const button = document.createElement("button");
+      button.className = "btn white";
+      button.textContent = name;
+      button.title = `${kelvin} K`;
+      button.style.background = preview;
+      button.onclick = () => this._call("turn_on", { color_temp_kelvin: kelvin });
+      whites.appendChild(button);
     });
     const picker = document.createElement("input");
     picker.type = "color";

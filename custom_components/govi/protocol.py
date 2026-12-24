@@ -48,26 +48,54 @@ def segment_color(segments: Iterable[int], rgb: tuple[int, int, int]) -> bytes:
     return frame(0x33, 0x05, 0x15, 0x01, *rgb, 0, 0, 0, 0, 0, *segment_mask(segments))
 
 
+MIN_KELVIN = 2700
+MAX_KELVIN = 6500
+# RGB rendering the strip stores next to a white temperature
+_WHITES = ((2700, (255, 174, 84)), (3600, (255, 203, 141)), (4000, (255, 213, 161)),
+           (5600, (255, 239, 225)), (6500, (255, 249, 251)))
+
+
+def white_preview(kelvin: int) -> tuple[int, int, int]:
+    for (low, a), (high, b) in zip(_WHITES, _WHITES[1:]):
+        if kelvin <= high:
+            share = max(0, kelvin - low) / (high - low)
+            return tuple(round(x + (y - x) * share) for x, y in zip(a, b))
+    return _WHITES[-1][1]
+
+
+def segment_white(segments: Iterable[int], kelvin: int) -> bytes:
+    """Light the white LEDs of the zones at the given colour temperature."""
+    kelvin = max(MIN_KELVIN, min(MAX_KELVIN, (kelvin + 50) // 100 * 100))
+    return frame(
+        0x33, 0x05, 0x15, 0x01, 255, 255, 255, *kelvin.to_bytes(2, "big"),
+        *white_preview(kelvin), *segment_mask(segments),
+    )
+
+
 def segment_brightness(segments: Iterable[int], percent: int) -> bytes:
     percent = max(0, min(100, percent))
     return frame(0x33, 0x05, 0x15, 0x02, percent, *segment_mask(segments))
 
 
 def zone_frames(changes: dict) -> list[bytes]:
-    """Turn ``{zone: (rgb, percent)}`` into as few frames as possible.
+    """Turn ``{zone: (rgb, percent, kelvin)}`` into as few frames as possible.
 
-    ``percent`` is None for a zone being switched off.
+    ``percent`` is None for a zone being switched off. A ``kelvin`` value
+    selects the white LEDs instead of ``rgb``.
     """
     colours: dict = {}
     levels: dict = {}
-    for zone, (rgb, percent) in sorted(changes.items()):
+    for zone, (rgb, percent, kelvin) in sorted(changes.items()):
         if percent is None:
-            colours.setdefault((0, 0, 0), []).append(zone)
+            colours.setdefault(((0, 0, 0), None), []).append(zone)
         else:
-            colours.setdefault(tuple(rgb), []).append(zone)
+            colours.setdefault((None, kelvin) if kelvin else (tuple(rgb), None), []).append(zone)
             levels.setdefault(percent, []).append(zone)
     frames = [power(True)] if levels else []
-    frames += [segment_color(zones, rgb) for rgb, zones in colours.items()]
+    frames += [
+        segment_white(zones, kelvin) if kelvin else segment_color(zones, rgb)
+        for (rgb, kelvin), zones in colours.items()
+    ]
     frames += [segment_brightness(zones, level) for level, zones in levels.items()]
     return frames
 

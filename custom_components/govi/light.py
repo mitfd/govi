@@ -13,6 +13,7 @@ import voluptuous as vol
 
 from homeassistant.components.light import (
     ATTR_BRIGHTNESS,
+    ATTR_COLOR_TEMP_KELVIN,
     ATTR_RGB_COLOR,
     ColorMode,
     LightEntity,
@@ -83,8 +84,10 @@ class Sender:
                     )
                     await asyncio.sleep(SEND_GAP)
 
-    async def set_zone(self, zone: int, rgb, percent: int | None) -> None:
-        self._pending[zone] = (rgb, percent)
+    async def set_zone(
+        self, zone: int, rgb, percent: int | None, kelvin: int | None = None
+    ) -> None:
+        self._pending[zone] = (rgb, percent, kelvin)
         if self._flush is None:
             self._flush = self._hass.async_create_task(self._flush_pending())
         await asyncio.shield(self._flush)
@@ -100,13 +103,16 @@ class GoviLight(LightEntity, RestoreEntity):
     _attr_should_poll = False
     _attr_assumed_state = True
     _attr_color_mode = ColorMode.RGB
-    _attr_supported_color_modes = {ColorMode.RGB}
+    _attr_supported_color_modes = {ColorMode.RGB, ColorMode.COLOR_TEMP}
+    _attr_min_color_temp_kelvin = protocol.MIN_KELVIN
+    _attr_max_color_temp_kelvin = protocol.MAX_KELVIN
 
     def __init__(self, entry: ConfigEntry, sender: Sender) -> None:
         self._sender = sender
         self._attr_is_on = False
         self._attr_brightness = 255
         self._attr_rgb_color = (255, 255, 255)
+        self._attr_color_temp_kelvin = 4000
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
             name=entry.title,
@@ -122,13 +128,22 @@ class GoviLight(LightEntity, RestoreEntity):
             self._attr_brightness = value
         if (value := state.attributes.get(ATTR_RGB_COLOR)) is not None:
             self._attr_rgb_color = tuple(value)
+        if (value := state.attributes.get(ATTR_COLOR_TEMP_KELVIN)) is not None:
+            self._attr_color_temp_kelvin = value
+            if state.attributes.get("color_mode") == ColorMode.COLOR_TEMP:
+                self._attr_color_mode = ColorMode.COLOR_TEMP
 
     async def _send(self, *frames: bytes) -> None:
         await self._sender.send(frames)
 
     def _remember(self, kwargs: dict[str, Any]) -> None:
         self._attr_brightness = kwargs.get(ATTR_BRIGHTNESS, self._attr_brightness)
-        self._attr_rgb_color = kwargs.get(ATTR_RGB_COLOR, self._attr_rgb_color)
+        if ATTR_RGB_COLOR in kwargs:
+            self._attr_rgb_color = kwargs[ATTR_RGB_COLOR]
+            self._attr_color_mode = ColorMode.RGB
+        if ATTR_COLOR_TEMP_KELVIN in kwargs:
+            self._attr_color_temp_kelvin = kwargs[ATTR_COLOR_TEMP_KELVIN]
+            self._attr_color_mode = ColorMode.COLOR_TEMP
         self._attr_is_on = True
         self.async_write_ha_state()
 
@@ -161,6 +176,11 @@ class GoviStrip(GoviLight):
         if ATTR_RGB_COLOR in kwargs:
             everything = range(1, self._count + 1)
             frames.append(protocol.segment_color(everything, kwargs[ATTR_RGB_COLOR]))
+        if ATTR_COLOR_TEMP_KELVIN in kwargs:
+            everything = range(1, self._count + 1)
+            frames.append(
+                protocol.segment_white(everything, kwargs[ATTR_COLOR_TEMP_KELVIN])
+            )
         if ATTR_BRIGHTNESS in kwargs:
             frames.append(protocol.brightness(self._percent))
         await self._send(*frames)
@@ -182,7 +202,13 @@ class GoviZone(GoviLight):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         self._remember(kwargs)
-        await self._sender.set_zone(self._number, self._attr_rgb_color, self._percent)
+        white = self._attr_color_mode == ColorMode.COLOR_TEMP
+        await self._sender.set_zone(
+            self._number,
+            self._attr_rgb_color,
+            self._percent,
+            self._attr_color_temp_kelvin if white else None,
+        )
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         self._attr_is_on = False
